@@ -1,4 +1,9 @@
+import json
+from datetime import datetime, timedelta
+from unittest.mock import MagicMock, Mock
+
 import homeiot_device_raspi.main as main
+import pytest
 
 
 class DummyClient:
@@ -89,3 +94,22 @@ def test_build_mqtt_client_tls(monkeypatch):
     assert isinstance(client, DummyClient)
     assert client.connect_args == ("localhost", 8883)
     assert client.tls_kwargs == {"ca_certs": "/tmp/ca.crt"}
+
+
+def test_measurement_includes_utc_timestamp(monkeypatch: pytest.MonkeyPatch) -> None:
+    meter = MagicMock()
+    meter.__enter__.return_value.get_instantaneous_power.return_value = 257
+    meter.__enter__.return_value.get_measured_cumulative_energy.return_value = 12.5
+    client = Mock()
+    monkeypatch.setattr(main, "validate_required_env", lambda: None)
+    monkeypatch.setattr(main, "build_mqtt_client", lambda: client)
+    monkeypatch.setattr(main.momonga, "Momonga", Mock(return_value=meter))
+    monkeypatch.setattr(main.time, "sleep", Mock(side_effect=KeyboardInterrupt))
+
+    main.main()
+
+    payload = json.loads(client.publish.call_args.args[1])
+    assert payload["power_w"] == 257.0
+    assert payload["energy_import_kwh"] == 12.5
+    assert datetime.fromisoformat(payload["measured_at"]).utcoffset() == timedelta(0)
+    assert client.publish.call_args.kwargs["qos"] == 1

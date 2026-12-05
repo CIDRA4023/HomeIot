@@ -3,6 +3,8 @@
 ## 概要
 前日（JST）の電力データを InfluxDB から取り出し、`/data/parquet/raw_meter_readings/dt=YYYY-MM-DD/` に Parquet 出力した後、Parquet をソースに DuckDB `/data/duckdb/home_energy.duckdb` の `raw_meter_readings` へロードする。
 
+再実行時は新しい Parquet の書き込みと行数検証を終えてから既存ファイルと置き換えます。抽出結果が空の場合は処理を失敗として終了し、保存済みの Parquet と DuckDB を保持します。
+
 ## 前提
 - ルートで `.env.sample` を `.env` にコピーし、必要なら INFLUX_* / DUCKDB_PATH / PARQUET_BASE_DIR を調整
 - `docker compose up -d influxdb mqtt` で InfluxDB と Mosquitto を起動済み（mqtt_gateway は任意）
