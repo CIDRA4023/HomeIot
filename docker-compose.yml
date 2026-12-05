@@ -1,5 +1,6 @@
 services:
   app:
+    restart: unless-stopped
     build:
       context: ./server/mqtt_gateway
     env_file:
@@ -47,6 +48,7 @@ services:
       - "8883:8883"
     volumes:
       - ./server/config/mosquitto:/mosquitto/config:ro
+      - mosquitto-data:/mosquitto/data
 
   node_exporter:
     image: prom/node-exporter:latest

@@ -45,6 +45,7 @@ Batch defaults:
 MQTT broker:
 - `MQTT_BROKER_URL` (required): mqtt_gateway が接続する MQTT エンドポイント。\n  例: `mqtts://homeiot:change-me@mqtt.example.com:8883`
 - `MQTT_TOPIC` (required): デバイスが publish するトピック。\n  例: `home/power`
+- `MQTT_GATEWAY_CLIENT_ID` (optional): 永続セッション用の固定 ID。既定値は `homeiot-gateway` です。同じブローカーに複数のゲートウェイを接続する場合は個別の ID を設定してください。
 - `MQTT_USER` (required): Mosquitto のユーザー名。`passwords` の生成時と一致させます。
 - `MQTT_PASSWORD` (required): Mosquitto のパスワード。`MQTT_BROKER_URL` にも同じ値を入れます。
 - `MQTT_HOST` (required): MQTT ブローカーのホスト名。TLS 証明書の SAN と一致させます。
@@ -58,6 +59,12 @@ Cloudflare Tunnel:
 - `server/config/mosquitto/certs/ca.crt` を `app` へマウントする（`/etc/ssl/certs/homeiot-ca.crt`）
 - 外部公開は 8883 のみ（TLS 必須）
 - ホスト名/IP は証明書の SAN と一致させる（IP 直指定する場合は SAN に IP を入れる）
+
+ゲートウェイは InfluxDB への書き込みが成功してから MQTT の受信確認を返します。書き込みエラー時は固定 ID で再接続し、未確認の測定値を再受信します。ブローカーのセッションは 7 日で期限切れになり、待機中のメッセージ数にはブローカーの上限が適用されます。ブローカーの永続データは Compose の `mosquitto-data` ボリュームに保存されます。ゲートウェイトピックを変更する場合は、新しいセッション用の ID を設定してください。
+
+### HTTP 取り込み
+
+`POST /readings` を使う場合は `.env` に専用の `READINGS_API_TOKEN` を設定し、HTTPS リクエストの `Authorization: Bearer <token>` ヘッダーで渡してください。トークン未設定時はこのルートが 404 を返します。
 
 ### Cloudflare Tunnel (token)
 トークン方式では Cloudflare 側の設定が優先されます。以下を Cloudflare Zero Trust で設定します。

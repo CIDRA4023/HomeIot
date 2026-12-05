@@ -5,11 +5,12 @@ required-version = ">=0.4"
 members = [
   "device/raspi-zero2",
   "server/mqtt_gateway",
-  # 後で "server/batch" も足す予定
+  "server/batch",
 ]
 
 [dependency-groups]
 dev = [
+  "httpx",
   "ruff",
   "ty",
   "pytest",

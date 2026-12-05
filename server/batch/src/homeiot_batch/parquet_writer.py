@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import shutil
+import os
 from datetime import date
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Sequence
 
 import pyarrow as pa
@@ -38,14 +39,9 @@ def _build_schema(tz: str) -> pa.Schema:
     )
 
 
-def _prepare_partition_dirs(base_dir: str, target_date: date) -> tuple[Path, Path]:
-    dataset_dir = Path(base_dir) / "raw_meter_readings"
-    partition_dir = dataset_dir / f"dt={target_date.isoformat()}"
-    tmp_dir = partition_dir.with_name(partition_dir.name + "__tmp__")
-    return partition_dir, tmp_dir
-
-
-def _write_table(path: Path, schema: pa.Schema, rows: Sequence[Row], config: Config) -> None:
+def _write_table(
+    path: Path, schema: pa.Schema, rows: Sequence[Row], config: Config
+) -> None:
     table = pa.Table.from_pylist(
         [dict(zip(COLUMN_NAMES, row)) for row in rows],
         schema=schema,
@@ -58,20 +54,32 @@ def _write_table(path: Path, schema: pa.Schema, rows: Sequence[Row], config: Con
     )
 
 
-def write_parquet_dataset(config: Config, target_date: date, rows: Sequence[Row]) -> Path:
-    partition_dir, tmp_dir = _prepare_partition_dirs(config.parquet_base_dir, target_date)
-    if partition_dir.exists():
-        shutil.rmtree(partition_dir)
-    if tmp_dir.exists():
-        shutil.rmtree(tmp_dir)
-    tmp_dir.mkdir(parents=True, exist_ok=True)
+def write_parquet_dataset(
+    config: Config, target_date: date, rows: Sequence[Row]
+) -> Path:
+    if not rows:
+        raise ValueError(
+            f"測定データがないためパーティションを更新できません: {target_date}"
+        )
 
-    schema = _build_schema(config.tz)
-    output_file = tmp_dir / "part-0000.parquet"
-    try:
-        _write_table(output_file, schema, rows, config)
-        tmp_dir.rename(partition_dir)
-    except Exception:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-        raise
+    dataset_dir = Path(config.parquet_base_dir) / "raw_meter_readings"
+    partition_dir = dataset_dir / f"dt={target_date.isoformat()}"
+    output_file = partition_dir / "part-0000.parquet"
+    if any(part != output_file for part in partition_dir.glob("*.parquet")):
+        raise ValueError(
+            f"複数ファイルのパーティションを上書きできません: {partition_dir}"
+        )
+
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".parquet-", dir=dataset_dir) as staging:
+        staged_partition = Path(staging) / partition_dir.name
+        staged_partition.mkdir()
+        staged_file = staged_partition / output_file.name
+        _write_table(staged_file, _build_schema(config.tz), rows, config)
+        if pq.read_metadata(staged_file).num_rows != len(rows):
+            raise ValueError(f"Parquet の行数が一致しません: {target_date}")
+        if partition_dir.exists():
+            os.replace(staged_file, output_file)
+        else:
+            os.replace(staged_partition, partition_dir)
     return partition_dir

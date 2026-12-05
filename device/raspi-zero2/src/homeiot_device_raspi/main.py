@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import time
+from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from urllib.parse import urlparse
 from urllib.request import urlopen
@@ -143,6 +144,7 @@ def build_mqtt_client() -> mqtt.Client | None:
     def on_disconnect(
         _client: mqtt.Client,
         _userdata: object,
+        _disconnect_flags: mqtt.DisconnectFlags,
         reason_code: object,
         _properties: object | None,
     ) -> None:
@@ -190,6 +192,7 @@ def main():
             while True:
                 try:
                     power = mo.get_instantaneous_power()  # W
+                    measured_at = datetime.now(timezone.utc)
                     logger.info("現在の瞬時電力: %.1f W", power)
                     # 積算電力量（買電）のみ取得。取得できなくても計測は継続する。
                     energy_import = None
@@ -205,6 +208,7 @@ def main():
                             "meter": "home",
                             "power_w": float(power),
                             "energy_import_kwh": energy_import,
+                            "measured_at": measured_at.isoformat(),
                         }
                         publish_result = mqtt_client.publish(
                             MQTT_TOPIC, json.dumps(payload), qos=1
