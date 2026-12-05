@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, Mock
 
 import homeiot_device_raspi.main as main
 import pytest
+from paho.mqtt.packettypes import PacketTypes
+from paho.mqtt.reasoncodes import ReasonCode
 
 
 class DummyClient:
@@ -94,6 +96,29 @@ def test_build_mqtt_client_tls(monkeypatch):
     assert isinstance(client, DummyClient)
     assert client.connect_args == ("localhost", 8883)
     assert client.tls_kwargs == {"ca_certs": "/tmp/ca.crt"}
+
+
+def test_mqtt_disconnect_callback_accepts_paho_v2_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(main.mqtt, "Client", DummyClient)
+    monkeypatch.setattr(main, "MQTT_BROKER_URL", "mqtt://localhost")
+    warning = Mock()
+    monkeypatch.setattr(main.logger, "warning", warning)
+
+    client = main.build_mqtt_client()
+    assert isinstance(client, DummyClient)
+    assert client.on_disconnect is not None
+    client.on_disconnect(
+        client,
+        None,
+        main.mqtt.DisconnectFlags(is_disconnect_packet_from_server=False),
+        ReasonCode(PacketTypes.DISCONNECT, identifier=128),
+        None,
+    )
+
+    warning.assert_called_once()
+    assert warning.call_args.args[1] == 128
 
 
 def test_measurement_includes_utc_timestamp(monkeypatch: pytest.MonkeyPatch) -> None:

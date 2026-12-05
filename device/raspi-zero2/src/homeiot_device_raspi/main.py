@@ -144,6 +144,7 @@ def build_mqtt_client() -> mqtt.Client | None:
     def on_disconnect(
         _client: mqtt.Client,
         _userdata: object,
+        _disconnect_flags: mqtt.DisconnectFlags,
         reason_code: object,
         _properties: object | None,
     ) -> None:
